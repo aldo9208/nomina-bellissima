@@ -597,8 +597,9 @@ function renderEncargada() {
   if (!fechaInp.value) fechaInp.value = hoy();
   const suc = document.getElementById('enc-sucursal').value;
   const fechaRef = fechaInp.value;
-  const ini = inicioSemanaLunes(fechaRef);
-  const fin = finSemanaDomingo(ini);
+  // FIX: vista de asistencias sigue el mismo corte de la nómina semanal (viernes a jueves)
+  const ini = inicioSemanaViernes(fechaRef);
+  const fin = finSemanaJueves(ini);
   const fechas = fechasEnRango(ini, fin);
   const empleadosSuc = empleados.filter(e => e.sucursal === suc && e.activo);
   const cal = document.getElementById('calendario-semana');
