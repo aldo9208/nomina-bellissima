@@ -53,7 +53,7 @@
   .totales { background: #fff3e0; padding: 16px; border-radius: 12px; margin-top: 20px; }
   .totales .row { display: flex; justify-content: space-between; padding: 6px 0; }
   .totales .row.total { font-weight: bold; font-size: 1.1rem; border-top: 2px solid #ffb74d; margin-top: 8px; padding-top: 12px; }
-  .calendario { display: grid; grid-template-columns: 180px repeat(7, 1fr); gap: 1px; background: #e8d8d8; border: 1px solid #e8d8d8; border-radius: 8px; overflow: hidden; font-size: 0.75rem; min-width: 600px; }
+  .calendario { display: grid; grid-template-columns: 170px repeat(7, 1fr) 78px; gap: 1px; background: #e8d8d8; border: 1px solid #e8d8d8; border-radius: 8px; overflow: hidden; font-size: 0.75rem; min-width: 600px; }
   .cal-cell { background: white; padding: 8px 4px; text-align: center; }
   .cal-cell.head { background: #faf3ef; font-weight: 600; }
   .cal-cell.empleado { text-align: left; padding: 8px; font-weight: 600; }
@@ -63,6 +63,17 @@
   .cal-cell select.falta { color: #c62828; background: #ffebee; }
   .cal-cell select.vacaciones { color: #e65100; background: #fff3e0; }
   .cal-cell select.incapacidad { color: #6a1b9a; background: #f3e5f5; }
+  .cal-cell .horas { font-size: 0.68rem; color: #555; margin-top: 2px; line-height: 1.25; white-space: nowrap; }
+  .cal-cell .horas.sin-salida { color: #e65100; font-weight: 600; }
+  .cal-cell.total { font-weight: 700; font-size: 0.8rem; display: flex; flex-direction: column; justify-content: center; }
+  .cal-cell.total.ok { color: #2e7d32; }
+  .cal-cell.total.exceso { color: #c62828; background: #ffebee; }
+  .badge.imss { background: #e3f2fd; color: #1565c0; }
+  .badge.noimss { background: #eceff1; color: #546e7a; }
+  .badge.alerta { background: #ffebee; color: #c62828; }
+  .seccion-seguro { margin: 24px 0 4px; padding: 10px 16px; border-radius: 8px; font-weight: 700; font-size: 1.05rem; }
+  .seccion-seguro.imss { background: #e3f2fd; color: #0d47a1; border-left: 6px solid #1565c0; }
+  .seccion-seguro.noimss { background: #eceff1; color: #37474f; border-left: 6px solid #78909c; }
   .info-box { background: #e3f2fd; border-left: 4px solid #1976d2; padding: 12px; border-radius: 4px; margin-bottom: 12px; font-size: 0.85rem; }
   .btn { padding: 10px 20px; border: none; background: #c2185b; color: white; border-radius: 8px; cursor: pointer; font-weight: 600; }
   .btn.secondary { background: #757575; }
@@ -130,8 +141,12 @@
     <div class="card">
       <h2>Vista de asistencias</h2>
       <div class="filter-row"><select id="enc-sucursal"></select><input type="date" id="enc-fecha"></div>
-      <div class="info-box">Cambia la asistencia del día si es necesario. <b>•</b> Asistencia · <b>D</b> Descanso · <b>F</b> Falta · <b>FJ</b> Falta justificada · <b>FE</b> Festivo · <b>I</b> Ingreso · <b>V</b> Vacaciones · <b>INC</b> Incapacidad</div>
+      <div class="info-box">Cambia la asistencia del día si es necesario. <b>•</b> Asistencia · <b>D</b> Descanso · <b>F</b> Falta · <b>FJ</b> Falta justificada · <b>FE</b> Festivo · <b>I</b> Ingreso · <b>V</b> Vacaciones · <b>INC</b> Incapacidad<br>Debajo de cada día se muestra la <b>hora de entrada – salida</b> y las horas trabajadas. La última columna es el total de la semana contra el límite legal (<span id="leyenda-limite">46 h en 2027</span>).</div>
       <div class="tabla-wrap"><div class="calendario" id="calendario-semana"></div></div>
+      <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn" onclick="exportarRegistroJornada(false)">📥 Registro de jornada (esta sucursal)</button>
+        <button class="btn secondary" id="btn-jornada-todas" onclick="exportarRegistroJornada(true)">📥 Registro de jornada (todas las sucursales)</button>
+      </div>
       <h3 style="margin-top:24px;">Descuentos / Bonos / Préstamos manuales</h3>
       <div class="empleado-form">
         <select id="evento-empleado"></select>
@@ -151,6 +166,7 @@
       <div class="filter-row">
         <select id="nom-tipo"><option value="quincenal">Quincenal</option><option value="semanal">Semanal</option></select>
         <input type="date" id="nom-fecha-ref">
+        <select id="nom-seguro"><option value="">Separar: asegurados / no asegurados</option><option value="si">Solo asegurados IMSS</option><option value="no">Solo no asegurados</option></select>
         <button class="btn" onclick="renderNomina()">Calcular</button>
       </div>
       <div id="nomina-contenido"></div>
@@ -165,8 +181,10 @@
       <div class="filter-row" style="margin-top:16px;">
         <select id="emp-filtro-sucursal"><option value="">Todas</option></select>
         <select id="emp-filtro-tipo"><option value="">Todos</option><option value="semanal">Semanal</option><option value="quincenal">Quincenal</option></select>
+        <select id="emp-filtro-seguro"><option value="">Asegurados y no asegurados</option><option value="si">Solo asegurados IMSS</option><option value="no">Solo no asegurados</option></select>
       </div>
-      <div class="tabla-wrap"><table id="tabla-empleados"><thead><tr><th>Nombre</th><th>Sucursal</th><th>Tipo</th><th>Turno/Horario</th><th class="num">Sueldo</th><th>NIP</th><th class="num">Banco</th><th class="num">Cheque</th><th class="num">Desc.fijo</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div id="emp-conteo-seguro" style="font-size:0.85rem; color:#555; margin-bottom:8px;"></div>
+      <div class="tabla-wrap"><table id="tabla-empleados"><thead><tr><th>Nombre</th><th>IMSS</th><th>Sucursal</th><th>Tipo</th><th>Turno/Horario</th><th class="num">Sueldo</th><th>NIP</th><th class="num">Banco</th><th class="num">Cheque</th><th class="num">Desc.fijo</th><th></th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
 </div>
@@ -213,6 +231,8 @@
     <div><label>Monto banco</label><input type="number" id="emp-banco" step="0.01"></div>
     <div><label>Monto cheque</label><input type="number" id="emp-cheque" step="0.01"></div>
     <div><label>Día descanso</label><select id="emp-descanso"><option value="dom">Domingo</option><option value="lun">Lunes</option><option value="mar">Martes</option><option value="mie">Miércoles</option><option value="jue">Jueves</option><option value="vie">Viernes</option><option value="sab">Sábado</option></select></div>
+    <div><label>¿Asegurado en IMSS?</label><select id="emp-asegurado" onchange="toggleNss()"><option value="false">No asegurado</option><option value="true">Sí, asegurado</option></select></div>
+    <div id="campo-nss"><label>NSS (opcional)</label><input type="text" id="emp-nss" maxlength="11" placeholder="11 dígitos"></div>
     <div><label>Estado</label><select id="emp-activo"><option value="true">Activo</option><option value="false">Inactivo</option></select></div>
     <div class="full"><label>Descuento fijo recurrente</label>
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
@@ -252,6 +272,29 @@ const HORARIO_ESTANDAR_QUINCENAL = { entrada: '09:00', salida: '20:00' };
 const HORARIO_DOMINGO = { entrada: '10:00', salida: '18:30' }; // FIX: todas las sucursales cierran 18:30 el domingo
 const TURNOS = { matutino: { entrada: '09:00', salida: '17:00' }, vespertino: { entrada: '12:00', salida: '20:00' } };
 
+// ============================================================
+// REFORMA LFT (DOF 1-may-2026): jornada máxima semanal y horas extra por año
+// Art. 59 / transitorio 2º (jornada), art. 66 / transitorio 4º (HE dobles), art. 68 (HE triples, máx 4/sem)
+// ============================================================
+const FECHA_REFORMA = '2027-01-01';       // desde aquí: HE al doble/triple del salario y registro electrónico obligatorio
+const REFORMA_POR_ANIO = {
+  2026: { jornada: 48, heDobles: 9 },
+  2027: { jornada: 46, heDobles: 9 },
+  2028: { jornada: 44, heDobles: 10 },
+  2029: { jornada: 42, heDobles: 11 },
+  2030: { jornada: 40, heDobles: 12 }
+};
+const HE_TRIPLES_MAX_SEMANA = 4;   // art. 68: lo que exceda las HE dobles, máx. 4 h/semana, al triple
+const HE_MAX_DIA = 4;              // art. 66: hasta 4 h extra diarias
+const HE_MAX_DIAS_SEMANA = 4;      // art. 66: en máximo 4 días por semana
+const HORAS_JORNADA_DIARIA = 8;    // art. 61: jornada diurna 8 h (base para el valor de la hora)
+function reglasAnio(fecha) {
+  const y = parseInt(String(fecha).slice(0, 4));
+  if (y <= 2026) return REFORMA_POR_ANIO[2026];
+  if (y >= 2030) return REFORMA_POR_ANIO[2030];
+  return REFORMA_POR_ANIO[y];
+}
+
 let empleados = [], registros = [], excepciones = [], eventos = [];
 let currentNip = '', currentEmpleadoId = null, empEditandoId = null;
 let usuario = null; // {email, rol, sucursal}
@@ -264,7 +307,9 @@ function dbToEmp(row) {
     banco: parseFloat(row.banco) || 0, cheque: parseFloat(row.cheque) || 0,
     descanso: row.descanso, turno: row.turno, activo: row.activo,
     horariosEspeciales: row.horarios_especiales || {},
-    descuentoFijo: row.descuento_fijo
+    descuentoFijo: row.descuento_fijo,
+    asegurado: row.asegurado === true,
+    nss: row.nss || ''
   };
 }
 
@@ -490,6 +535,25 @@ function obtenerHorarioDia(emp, fecha) {
   return HORARIO_ESTANDAR_QUINCENAL;
 }
 
+// ============================================================
+// HORAS TRABAJADAS (registro electrónico de jornada)
+// ============================================================
+function aMin(hhmm) { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); }
+function fmtHoras(min) { if (!min) return '0h'; const h = Math.floor(min / 60), m = Math.round(min % 60); return m ? `${h}h${String(m).padStart(2,'0')}` : `${h}h`; }
+// Devuelve {entrada, salida, minutos} del día: primera entrada y última salida
+function jornadaDia(empId, fecha) {
+  const regs = registros.filter(r => r.empleadoId === empId && r.fecha === fecha);
+  const ents = regs.filter(r => r.tipo === 'entrada' && r.hora).map(r => r.hora).sort();
+  const sals = regs.filter(r => r.tipo === 'salida' && r.hora).map(r => r.hora).sort();
+  const entrada = ents[0] || null;
+  const salida = sals.length ? sals[sals.length - 1] : null;
+  let minutos = 0;
+  if (entrada && salida && aMin(salida) > aMin(entrada)) minutos = aMin(salida) - aMin(entrada);
+  return { entrada, salida, minutos };
+}
+// Minutos trabajados de un empleado en un rango de fechas
+function minutosRango(empId, fechas) { return fechas.reduce((acc, f) => acc + jornadaDia(empId, f).minutos, 0); }
+
 document.querySelectorAll('#nav-tabs button').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('#nav-tabs button').forEach(x => x.classList.remove('active'));
@@ -603,11 +667,22 @@ function renderEncargada() {
   const fechas = fechasEnRango(ini, fin);
   const empleadosSuc = empleados.filter(e => e.sucursal === suc && e.activo);
   const cal = document.getElementById('calendario-semana');
+  const reglas = reglasAnio(fin);
+  const limiteMin = reglas.jornada * 60;
+  document.getElementById('leyenda-limite').textContent = `${reglas.jornada} h por semana en ${fin.slice(0,4)}`;
   let html = '<div class="cal-cell head">Empleado</div>';
   fechas.forEach(f => { html += `<div class="cal-cell head">${diaSemana(f).toUpperCase()}<br>${fechaCorta(f)}</div>`; });
+  html += `<div class="cal-cell head">TOTAL<br>máx ${reglas.jornada}h</div>`;
   empleadosSuc.forEach(e => {
-    html += `<div class="cal-cell empleado">${e.nombre}</div>`;
+    html += `<div class="cal-cell empleado">${e.nombre}${e.asegurado ? '<span class="badge imss">IMSS</span>' : ''}</div>`;
+    let minSemana = 0;
     fechas.forEach(f => {
+      const j = jornadaDia(e.id, f);
+      minSemana += j.minutos;
+      let horasHtml = '';
+      if (j.entrada && j.salida) horasHtml = `<div class="horas">${j.entrada}–${j.salida}<br><b>${fmtHoras(j.minutos)}</b></div>`;
+      else if (j.entrada) horasHtml = `<div class="horas sin-salida">${j.entrada}–${f < hoy() ? 'sin salida' : '…'}</div>`;
+      else if (j.salida) horasHtml = `<div class="horas sin-salida">sin entrada–${j.salida}</div>`;
       const estado = obtenerEstadoDia(e.id, f);
       const cls = estado === '•' ? 'asistencia' : (estado === 'D' ? 'descanso' : (estado === 'F' ? 'falta' : (estado === 'V' ? 'vacaciones' : (estado === 'INC' ? 'incapacidad' : ''))));
       html += `<div class="cal-cell"><select class="${cls}" onchange="cambiarExcepcion(${e.id}, '${f}', this.value)">
@@ -619,12 +694,43 @@ function renderEncargada() {
         <option value="I" ${estado === 'I' ? 'selected' : ''}>I</option>
         <option value="V" ${estado === 'V' ? 'selected' : ''}>V</option>
         <option value="INC" ${estado === 'INC' ? 'selected' : ''}>INC</option>
-      </select></div>`;
+      </select>${horasHtml}</div>`;
     });
+    const exceso = minSemana > limiteMin;
+    html += `<div class="cal-cell total ${minSemana ? (exceso ? 'exceso' : 'ok') : ''}" title="${exceso ? 'Excede la jornada máxima semanal' : ''}">${minSemana ? fmtHoras(minSemana) : '—'}${exceso ? `<span style="font-size:0.65rem;">+${fmtHoras(minSemana - limiteMin)}</span>` : ''}</div>`;
   });
   cal.innerHTML = html;
   document.getElementById('evento-empleado').innerHTML = empleadosSuc.map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
   renderEventos(suc);
+}
+
+// Exporta el registro electrónico de jornada (entrada, salida, horas) de la semana vie-jue seleccionada
+function exportarRegistroJornada(todas) {
+  const fechaRef = document.getElementById('enc-fecha').value || hoy();
+  const ini = inicioSemanaViernes(fechaRef), fin = finSemanaJueves(ini);
+  const fechas = fechasEnRango(ini, fin);
+  const suc = document.getElementById('enc-sucursal').value;
+  const reglas = reglasAnio(fin);
+  const lista = empleados.filter(e => e.activo && (todas ? true : e.sucursal === suc))
+    .sort((a, b) => a.sucursal.localeCompare(b.sucursal) || a.nombre.localeCompare(b.nombre));
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  let csv = 'Sucursal,Empleado,Asegurado IMSS,NSS,Fecha,Dia,Estado,Hora entrada,Hora salida,Horas trabajadas\n';
+  const resumen = [];
+  lista.forEach(e => {
+    let minSem = 0;
+    fechas.forEach(f => {
+      const j = jornadaDia(e.id, f);
+      minSem += j.minutos;
+      csv += [q(e.sucursal), q(e.nombre), e.asegurado ? 'SI' : 'NO', q(e.nss), f, diaSemana(f), q(obtenerEstadoDia(e.id, f)), j.entrada || '', j.salida || '', (j.minutos / 60).toFixed(2)].join(',') + '\n';
+    });
+    resumen.push([q(e.sucursal), q(e.nombre), e.asegurado ? 'SI' : 'NO', (minSem / 60).toFixed(2), reglas.jornada, minSem > reglas.jornada * 60 ? 'EXCEDE' : 'OK'].join(','));
+  });
+  csv += '\nRESUMEN SEMANAL ' + ini + ' a ' + fin + '\nSucursal,Empleado,Asegurado IMSS,Horas semana,Maximo legal,Estado\n' + resumen.join('\n') + '\n';
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `registro_jornada_${todas ? 'todas' : suc}_${ini}.csv`;
+  a.click();
 }
 
 function obtenerEstadoDia(empId, fecha) {
@@ -783,7 +889,37 @@ function calcularNominaEmpleado(emp, fechaIni, fechaFin) {
   });
   // FIX: sumar horas extra manuales (el monto del evento ES el número de horas)
   horasExtra += horasExtraManuales;
-  const pagoExtra = horasExtra * TARIFA_HORA_EXTRA;
+  // ---- Horas extra según reforma LFT ----
+  // Se agrupan por semana (vie-jue). Dobles hasta el límite del año, triples hasta 4 h más; lo demás excede la ley (se paga triple y se alerta).
+  const regimenReforma = fechaFin >= FECHA_REFORMA;
+  const tarifaHora = sueldoDiario / HORAS_JORNADA_DIARIA;
+  const porSemana = {};
+  desgloseHE.forEach(d => {
+    const sem = inicioSemanaViernes(d.fecha);
+    porSemana[sem] = porSemana[sem] || { total: 0, dias: {} };
+    porSemana[sem].total += d.horas;
+    porSemana[sem].dias[d.fecha] = (porSemana[sem].dias[d.fecha] || 0) + d.horas;
+  });
+  let horasDobles = 0, horasTriples = 0, horasExceso = 0;
+  const alertasHE = [];
+  Object.keys(porSemana).sort().forEach(sem => {
+    const r = reglasAnio(finSemanaJueves(sem));
+    const t = porSemana[sem].total;
+    const dob = Math.min(t, r.heDobles);
+    const tri = Math.min(Math.max(t - r.heDobles, 0), HE_TRIPLES_MAX_SEMANA);
+    const exc = Math.max(t - r.heDobles - HE_TRIPLES_MAX_SEMANA, 0);
+    horasDobles += dob; horasTriples += tri; horasExceso += exc;
+    if (exc > 0) alertasHE.push(`Sem ${fechaCorta(sem)}: ${t}h extra, excede máx. legal (${r.heDobles}+${HE_TRIPLES_MAX_SEMANA})`);
+    const diasConHE = Object.keys(porSemana[sem].dias);
+    if (diasConHE.length > HE_MAX_DIAS_SEMANA) alertasHE.push(`Sem ${fechaCorta(sem)}: HE en ${diasConHE.length} días (máx ${HE_MAX_DIAS_SEMANA})`);
+    diasConHE.forEach(f => { if (porSemana[sem].dias[f] > HE_MAX_DIA) alertasHE.push(`${fechaCorta(f)}: ${porSemana[sem].dias[f]}h extra (máx ${HE_MAX_DIA}/día)`); });
+  });
+  // Antes de 2027 se conserva el pago fijo que se usaba ($30/h). Desde 2027: doble y triple del valor de la hora ordinaria.
+  const pagoExtra = regimenReforma
+    ? (horasDobles * tarifaHora * 2) + ((horasTriples + horasExceso) * tarifaHora * 3)
+    : horasExtra * TARIFA_HORA_EXTRA;
+  // Horas trabajadas en el periodo (registro electrónico)
+  const minutosTrabajados = minutosRango(emp.id, fechas);
   let descuentoFijo = 0, conceptoFijo = '';
   if (emp.tipo === 'quincenal' && emp.descuentoFijo && emp.descuentoFijo.monto) {
     descuentoFijo = parseFloat(emp.descuentoFijo.monto); conceptoFijo = emp.descuentoFijo.concepto || 'Desc. fijo';
@@ -795,83 +931,116 @@ function calcularNominaEmpleado(emp, fechaIni, fechaFin) {
   const banco = Math.min(emp.banco || 0, neto);
   const cheque = Math.min(emp.cheque || 0, Math.max(0, neto - banco));
   const efvo = Math.max(0, neto - banco - cheque);
-  return { empleado: emp, asistencias, faltas, descansos, descansosTrabajados, pagoDescansoTrabajado, horasExtra, desgloseHE, incapacidades, descuentoIncapacidad, sueldoBruto, sueldoDiario, pagoExtra, bonos, descuentoFaltas, descuentosManuales, descuentoFijo, conceptoFijo, descuentosTotal, neto, banco, cheque, efvo };
+  return { regimenReforma, tarifaHora, horasDobles, horasTriples, horasExceso, alertasHE, minutosTrabajados, empleado: emp, asistencias, faltas, descansos, descansosTrabajados, pagoDescansoTrabajado, horasExtra, desgloseHE, incapacidades, descuentoIncapacidad, sueldoBruto, sueldoDiario, pagoExtra, bonos, descuentoFaltas, descuentosManuales, descuentoFijo, conceptoFijo, descuentosTotal, neto, banco, cheque, efvo };
 }
 
-function renderNomina() {
+function rangoNomina() {
   const tipo = document.getElementById('nom-tipo').value;
   const fechaInp = document.getElementById('nom-fecha-ref');
   if (!fechaInp.value) fechaInp.value = hoy();
   const fechaRef = fechaInp.value;
-  let fechaIni, fechaFin, titulo;
-  if (tipo === 'semanal') { fechaIni = inicioSemanaViernes(fechaRef); fechaFin = finSemanaJueves(fechaIni); titulo = `Semana ${fechaIni} (vie) al ${fechaFin} (jue)`; }
-  else { const r = rangoQuincenal(fechaRef); fechaIni = r.inicio; fechaFin = r.fin; titulo = `Quincena ${fechaIni} al ${fechaFin}`; }
-  const empleadosTipo = empleados.filter(e => e.activo && e.tipo === tipo);
+  if (tipo === 'semanal') { const ini = inicioSemanaViernes(fechaRef); const fin = finSemanaJueves(ini); return { tipo, fechaIni: ini, fechaFin: fin, titulo: `Semana ${ini} (vie) al ${fin} (jue)` }; }
+  const r = rangoQuincenal(fechaRef);
+  return { tipo, fechaIni: r.inicio, fechaFin: r.fin, titulo: `Quincena ${r.inicio} al ${r.fin}` };
+}
+
+function filtrarPorSeguro(lista, filtro) {
+  if (filtro === 'si') return lista.filter(e => e.asegurado);
+  if (filtro === 'no') return lista.filter(e => !e.asegurado);
+  return lista;
+}
+
+// Renderiza las tablas por sucursal de un grupo de empleados y devuelve {html, totales}
+function renderGrupoNomina(empleadosGrupo, fechaIni, fechaFin) {
   const porSucursal = {};
   SUCURSALES.forEach(s => { porSucursal[s] = []; });
-  empleadosTipo.forEach(emp => { porSucursal[emp.sucursal].push(calcularNominaEmpleado(emp, fechaIni, fechaFin)); });
-  let totalBanco = 0, totalEfvo = 0, totalCheque = 0, totalNeto = 0;
-  let html = `<h3>${titulo}</h3>`;
-  SUCURSALES.forEach(suc => {
+  empleadosGrupo.forEach(emp => { (porSucursal[emp.sucursal] = porSucursal[emp.sucursal] || []).push(calcularNominaEmpleado(emp, fechaIni, fechaFin)); });
+  const tot = { banco: 0, efvo: 0, cheque: 0, neto: 0, personas: 0 };
+  let html = '';
+  Object.keys(porSucursal).forEach(suc => {
     const lista = porSucursal[suc];
     if (!lista.length) return;
     html += `<div class="sucursal-header">${suc} (${lista.length})</div>`;
-    html += '<div class="tabla-wrap"><table><thead><tr><th>Empleado</th><th>Asist.</th><th>Faltas</th><th>H.Ext</th><th class="num">Desc.Trab</th><th class="num">Sueldo</th><th class="num">Extra</th><th class="num">Bono</th><th class="num">Desc.</th><th class="num">Neto</th><th class="num">Banco</th><th class="num">Cheque</th><th class="num">Efvo.</th></tr></thead><tbody>';
+    html += '<div class="tabla-wrap"><table><thead><tr><th>Empleado</th><th>Asist.</th><th>Faltas</th><th>Hrs trab.</th><th>H.Ext</th><th class="num">Desc.Trab</th><th class="num">Sueldo</th><th class="num">Extra</th><th class="num">Bono</th><th class="num">Desc.</th><th class="num">Neto</th><th class="num">Banco</th><th class="num">Cheque</th><th class="num">Efvo.</th></tr></thead><tbody>';
     let subBanco = 0, subEfvo = 0, subCheque = 0, subNeto = 0;
     lista.forEach(c => {
-      let badges = '';
+      let badges = c.empleado.asegurado ? '<span class="badge imss">IMSS</span>' : '<span class="badge noimss">Sin IMSS</span>';
       if (c.descuentoFijo > 0) badges += `<span class="badge infonavit">${c.conceptoFijo}</span>`;
       if (c.faltas > 0) badges += `<span class="badge falta">${c.faltas}F</span>`;
+      if (c.alertasHE.length) badges += `<span class="badge alerta" title="${c.alertasHE.join(' · ')}">⚠ HE fuera de ley</span>`;
       // Desglose horas extra: "3h (08/05) + 6h (10/05) = 9h"
       let heDisplay = `${c.horasExtra}h`;
       if (c.desgloseHE && c.desgloseHE.length > 0) {
         const porDia = {};
         c.desgloseHE.forEach(d => { porDia[d.fecha] = (porDia[d.fecha] || 0) + d.horas; });
-        const fechasOrdenadas = Object.keys(porDia).sort();
-        const partes = fechasOrdenadas.map(f => `${porDia[f]}h (${fechaCorta(f)})`);
+        const partes = Object.keys(porDia).sort().map(f => `${porDia[f]}h (${fechaCorta(f)})`);
         if (partes.length === 1) heDisplay = partes[0];
         else heDisplay = `<span style="font-size:0.75rem; line-height:1.3;">${partes.join(' + ')}<br><b>= ${c.horasExtra}h</b></span>`;
+        if (c.regimenReforma) heDisplay += `<div style="font-size:0.7rem; color:#666;">${c.horasDobles}h dobles${(c.horasTriples + c.horasExceso) ? ` · ${c.horasTriples + c.horasExceso}h triples` : ''}</div>`;
       }
-      // Celda descansos trabajados: "1 ($800)" o vacío si no hay
-      const dtDisplay = c.descansosTrabajados > 0
-        ? `${c.descansosTrabajados} ($${c.pagoDescansoTrabajado.toFixed(2)})`
-        : '—';
-      html += `<tr><td>${c.empleado.nombre}${badges}</td><td>${c.asistencias}</td><td>${c.faltas}</td><td>${heDisplay}</td><td class="num">${dtDisplay}</td>
+      const dtDisplay = c.descansosTrabajados > 0 ? `${c.descansosTrabajados} ($${c.pagoDescansoTrabajado.toFixed(2)})` : '—';
+      html += `<tr><td>${c.empleado.nombre}${badges}</td><td>${c.asistencias}</td><td>${c.faltas}</td><td>${fmtHoras(c.minutosTrabajados)}</td><td>${heDisplay}</td><td class="num">${dtDisplay}</td>
         <td class="num">$${c.sueldoBruto.toFixed(2)}</td><td class="num">$${c.pagoExtra.toFixed(2)}</td><td class="num">$${c.bonos.toFixed(2)}</td>
         <td class="num">-$${c.descuentosTotal.toFixed(2)}</td><td class="num"><b>$${c.neto.toFixed(2)}</b></td>
         <td class="num">$${c.banco.toFixed(2)}</td><td class="num">$${c.cheque.toFixed(2)}</td><td class="num">$${c.efvo.toFixed(2)}</td></tr>`;
       subBanco += c.banco; subEfvo += c.efvo; subCheque += c.cheque; subNeto += c.neto;
     });
-    html += `<tr style="background:#faf3ef; font-weight:bold;"><td colspan="9">Subtotal</td><td class="num">$${subNeto.toFixed(2)}</td><td class="num">$${subBanco.toFixed(2)}</td><td class="num">$${subCheque.toFixed(2)}</td><td class="num">$${subEfvo.toFixed(2)}</td></tr>`;
+    html += `<tr style="background:#faf3ef; font-weight:bold;"><td colspan="10">Subtotal</td><td class="num">$${subNeto.toFixed(2)}</td><td class="num">$${subBanco.toFixed(2)}</td><td class="num">$${subCheque.toFixed(2)}</td><td class="num">$${subEfvo.toFixed(2)}</td></tr>`;
     html += '</tbody></table></div>';
-    totalBanco += subBanco; totalEfvo += subEfvo; totalCheque += subCheque; totalNeto += subNeto;
+    tot.banco += subBanco; tot.efvo += subEfvo; tot.cheque += subCheque; tot.neto += subNeto; tot.personas += lista.length;
   });
-  html += `<div class="totales">
-    <div class="row"><span>Transferencia (banco)</span><b>$${totalBanco.toFixed(2)}</b></div>
-    <div class="row"><span>Cheque</span><b>$${totalCheque.toFixed(2)}</b></div>
-    <div class="row"><span>Efectivo</span><b>$${totalEfvo.toFixed(2)}</b></div>
-    <div class="row total"><span>TOTAL A PAGAR</span><span>$${totalNeto.toFixed(2)}</span></div>
+  return { html, tot };
+}
+
+function htmlTotales(t, etiqueta) {
+  return `<div class="totales">
+    <div class="row"><span>Transferencia (banco)</span><b>$${t.banco.toFixed(2)}</b></div>
+    <div class="row"><span>Cheque</span><b>$${t.cheque.toFixed(2)}</b></div>
+    <div class="row"><span>Efectivo</span><b>$${t.efvo.toFixed(2)}</b></div>
+    <div class="row total"><span>${etiqueta}</span><span>$${t.neto.toFixed(2)}</span></div>
   </div>`;
+}
+
+function renderNomina() {
+  const { tipo, fechaIni, fechaFin, titulo } = rangoNomina();
+  const filtro = document.getElementById('nom-seguro').value;
+  const empleadosTipo = empleados.filter(e => e.activo && e.tipo === tipo);
+  let html = `<h3>${titulo}</h3>`;
+  if (fechaFin >= FECHA_REFORMA) {
+    const r = reglasAnio(fechaFin);
+    html += `<div class="info-box">Reforma LFT ${fechaFin.slice(0,4)}: jornada máxima ${r.jornada} h/semana. Horas extra: primeras ${r.heDobles} h/semana al <b>doble</b>, hasta ${HE_TRIPLES_MAX_SEMANA} h más al <b>triple</b> (valor hora = salario diario ÷ ${HORAS_JORNADA_DIARIA}).</div>`;
+  }
+  const grupos = filtro === 'si' ? [['imss', 'Asegurados IMSS', empleadosTipo.filter(e => e.asegurado)]]
+    : filtro === 'no' ? [['noimss', 'No asegurados', empleadosTipo.filter(e => !e.asegurado)]]
+    : [['imss', 'Asegurados IMSS', empleadosTipo.filter(e => e.asegurado)], ['noimss', 'No asegurados', empleadosTipo.filter(e => !e.asegurado)]];
+  const gran = { banco: 0, efvo: 0, cheque: 0, neto: 0, personas: 0 };
+  grupos.forEach(([cls, nombre, lista]) => {
+    html += `<div class="seccion-seguro ${cls}">${cls === 'imss' ? '🛡️' : '👤'} ${nombre} — ${lista.length} empleado${lista.length === 1 ? '' : 's'}</div>`;
+    if (!lista.length) { html += '<p style="color:#999; padding:8px;">Sin empleados en este grupo.</p>'; return; }
+    const g = renderGrupoNomina(lista, fechaIni, fechaFin);
+    html += g.html + htmlTotales(g.tot, `TOTAL ${nombre.toUpperCase()}`);
+    ['banco', 'efvo', 'cheque', 'neto', 'personas'].forEach(k => gran[k] += g.tot[k]);
+  });
+  if (grupos.length > 1) html += `<h3 style="margin-top:24px;">Total general</h3>` + htmlTotales(gran, 'TOTAL A PAGAR');
   html += `<div style="margin-top:16px;"><button class="btn" onclick="exportarCSV()">📥 Exportar a CSV</button></div>`;
   document.getElementById('nomina-contenido').innerHTML = html;
 }
 
 function exportarCSV() {
-  const tipo = document.getElementById('nom-tipo').value;
-  const fechaRef = document.getElementById('nom-fecha-ref').value;
-  let fechaIni, fechaFin;
-  if (tipo === 'semanal') { fechaIni = inicioSemanaViernes(fechaRef); fechaFin = finSemanaJueves(fechaIni); }
-  else { const r = rangoQuincenal(fechaRef); fechaIni = r.inicio; fechaFin = r.fin; }
-  const lista = empleados.filter(e => e.activo && e.tipo === tipo);
-  let csv = 'Sucursal,Empleado,Asist,Faltas,Inc,HE,DescTrab,PagoDescTrab,Sueldo,Extra,Bonos,DescFaltas,DescInc,DescTotal,Neto,Banco,Cheque,Efvo\n';
+  const { tipo, fechaIni } = rangoNomina();
+  const fechaFin = rangoNomina().fechaFin;
+  const filtro = document.getElementById('nom-seguro').value;
+  const lista = filtrarPorSeguro(empleados.filter(e => e.activo && e.tipo === tipo), filtro)
+    .sort((a, b) => (b.asegurado - a.asegurado) || a.sucursal.localeCompare(b.sucursal) || a.nombre.localeCompare(b.nombre));
+  let csv = 'Asegurado IMSS,NSS,Sucursal,Empleado,Asist,Faltas,Inc,HorasTrab,HE,HE dobles,HE triples,DescTrab,PagoDescTrab,Sueldo,Extra,Bonos,DescFaltas,DescInc,DescTotal,Neto,Banco,Cheque,Efvo,Alertas\n';
   lista.forEach(emp => {
     const c = calcularNominaEmpleado(emp, fechaIni, fechaFin);
-    csv += `"${emp.sucursal}","${emp.nombre}",${c.asistencias},${c.faltas},${c.incapacidades},${c.horasExtra},${c.descansosTrabajados},${c.pagoDescansoTrabajado.toFixed(2)},${c.sueldoBruto.toFixed(2)},${c.pagoExtra.toFixed(2)},${c.bonos.toFixed(2)},${c.descuentoFaltas.toFixed(2)},${c.descuentoIncapacidad.toFixed(2)},${c.descuentosTotal.toFixed(2)},${c.neto.toFixed(2)},${c.banco.toFixed(2)},${c.cheque.toFixed(2)},${c.efvo.toFixed(2)}\n`;
+    csv += `${emp.asegurado ? 'SI' : 'NO'},"${emp.nss || ''}","${emp.sucursal}","${emp.nombre}",${c.asistencias},${c.faltas},${c.incapacidades},${(c.minutosTrabajados/60).toFixed(2)},${c.horasExtra},${c.horasDobles},${c.horasTriples + c.horasExceso},${c.descansosTrabajados},${c.pagoDescansoTrabajado.toFixed(2)},${c.sueldoBruto.toFixed(2)},${c.pagoExtra.toFixed(2)},${c.bonos.toFixed(2)},${c.descuentoFaltas.toFixed(2)},${c.descuentoIncapacidad.toFixed(2)},${c.descuentosTotal.toFixed(2)},${c.neto.toFixed(2)},${c.banco.toFixed(2)},${c.cheque.toFixed(2)},${c.efvo.toFixed(2)},"${c.alertasHE.join(' | ')}"\n`;
   });
-  const blob = new Blob([csv], {type:'text/csv'});
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = `nomina_${tipo}_${fechaIni}.csv`; a.click();
+  a.href = url; a.download = `nomina_${tipo}_${fechaIni}${filtro === 'si' ? '_asegurados' : filtro === 'no' ? '_no_asegurados' : ''}.csv`; a.click();
 }
 
 function renderEmpleadosTabla() {
@@ -880,6 +1049,10 @@ function renderEmpleadosTabla() {
   let lista = empleados.slice();
   if (filtroSuc) lista = lista.filter(e => e.sucursal === filtroSuc);
   if (filtroTipo) lista = lista.filter(e => e.tipo === filtroTipo);
+  const conteoBase = lista.filter(e => e.activo);
+  document.getElementById('emp-conteo-seguro').innerHTML = `Activos: <b>${conteoBase.filter(e => e.asegurado).length}</b> asegurados IMSS · <b>${conteoBase.filter(e => !e.asegurado).length}</b> no asegurados`;
+  lista = filtrarPorSeguro(lista, document.getElementById('emp-filtro-seguro').value);
+  lista.sort((a, b) => (b.asegurado - a.asegurado) || a.sucursal.localeCompare(b.sucursal) || a.nombre.localeCompare(b.nombre));
   const tbody = document.querySelector('#tabla-empleados tbody');
   tbody.innerHTML = lista.map(e => {
     let horarioInfo = '';
@@ -888,7 +1061,7 @@ function renderEmpleadosTabla() {
     let descFijoTxt = '';
     if (e.descuentoFijo && e.descuentoFijo.monto) descFijoTxt = `<span class="badge infonavit">${e.descuentoFijo.concepto}</span> $${parseFloat(e.descuentoFijo.monto).toFixed(2)}`;
     return `<tr style="${!e.activo ? 'opacity:0.5;' : ''}">
-      <td>${e.nombre}</td><td>${e.sucursal}</td><td>${e.tipo}</td><td>${horarioInfo}</td>
+      <td>${e.nombre}</td><td>${e.asegurado ? `<span class="badge imss" style="margin:0;">IMSS</span>${e.nss ? `<div style="font-size:0.7rem;color:#888;">${e.nss}</div>` : ''}` : '<span class="badge noimss" style="margin:0;">No</span>'}</td><td>${e.sucursal}</td><td>${e.tipo}</td><td>${horarioInfo}</td>
       <td class="num">$${e.sueldo.toFixed(2)}</td><td>${e.nip}</td>
       <td class="num">$${(e.banco||0).toFixed(2)}</td><td class="num">$${(e.cheque||0).toFixed(2)}</td>
       <td>${descFijoTxt}</td>
@@ -899,6 +1072,9 @@ function renderEmpleadosTabla() {
 
 document.getElementById('emp-filtro-sucursal').addEventListener('change', renderEmpleadosTabla);
 document.getElementById('emp-filtro-tipo').addEventListener('change', renderEmpleadosTabla);
+document.getElementById('emp-filtro-seguro').addEventListener('change', renderEmpleadosTabla);
+document.getElementById('nom-seguro').addEventListener('change', renderNomina);
+function toggleNss() { document.getElementById('campo-nss').style.display = document.getElementById('emp-asegurado').value === 'true' ? 'block' : 'none'; }
 
 function renderHorariosForm(horariosEspeciales = {}) {
   document.getElementById('horarios-body').innerHTML = DIAS.map(d => {
@@ -923,6 +1099,9 @@ function abrirNuevoEmpleado() {
   document.getElementById('emp-descanso').value = 'dom';
   document.getElementById('emp-activo').value = 'true';
   document.getElementById('emp-forma-pago').value = 'banco';
+  document.getElementById('emp-asegurado').value = 'false';
+  document.getElementById('emp-nss').value = '';
+  toggleNss();
   // Si encargada, fijar su sucursal
   if (usuario.rol === 'encargada') { document.getElementById('emp-sucursal').value = usuario.sucursal; document.getElementById('emp-sucursal').disabled = true; }
   renderHorariosForm({}); toggleHorarios();
@@ -945,6 +1124,9 @@ function editarEmpleado(id) {
   document.getElementById('emp-cheque').value = e.cheque || 0;
   document.getElementById('emp-descanso').value = e.descanso || 'dom';
   document.getElementById('emp-activo').value = e.activo ? 'true' : 'false';
+  document.getElementById('emp-asegurado').value = e.asegurado ? 'true' : 'false';
+  document.getElementById('emp-nss').value = e.nss || '';
+  toggleNss();
   document.getElementById('emp-desc-fijo-concepto').value = e.descuentoFijo ? e.descuentoFijo.concepto : '';
   document.getElementById('emp-desc-fijo-monto').value = e.descuentoFijo ? e.descuentoFijo.monto : '';
   if (usuario.rol === 'encargada') document.getElementById('emp-sucursal').disabled = true;
@@ -970,7 +1152,9 @@ async function guardarEmpleado() {
     activo: document.getElementById('emp-activo').value === 'true',
     turno: tipo === 'semanal' ? document.getElementById('emp-turno').value : null,
     horarios_especiales: {},
-    descuento_fijo: null
+    descuento_fijo: null,
+    asegurado: document.getElementById('emp-asegurado').value === 'true',
+    nss: document.getElementById('emp-asegurado').value === 'true' ? (document.getElementById('emp-nss').value.trim() || null) : null
   };
   const concepto = document.getElementById('emp-desc-fijo-concepto').value.trim();
   const monto = parseFloat(document.getElementById('emp-desc-fijo-monto').value) || 0;
@@ -983,6 +1167,7 @@ async function guardarEmpleado() {
   });
   if (!data.nombre || !data.nip) { showToast('Falta nombre o NIP', 'error'); return; }
   if (data.nip.length !== 4) { showToast('NIP debe ser 4 dígitos', 'error'); return; }
+  if (data.nss && !/^\d{11}$/.test(data.nss)) { showToast('El NSS debe tener 11 dígitos', 'error'); return; }
   let res;
   if (empEditandoId) res = await sb.from('empleados').update(data).eq('id', empEditandoId).select().single();
   else res = await sb.from('empleados').insert(data).select().single();
